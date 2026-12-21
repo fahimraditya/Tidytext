@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doubleSpaceRule, pronounIRule, runTidytext, spaceBeforePunctRule } from "../src/index.js";
+import { brandDictionaryRule, doubleSpaceRule, pronounIRule, runTidytext, sentenceStartRule, spaceBeforePunctRule } from "../src/index.js";
 
 describe("double-space", () => {
   it("collapses multiple spaces into one", () => {
@@ -34,6 +34,58 @@ describe("pronoun-i", () => {
   it("does not touch words containing i or abbreviations", () => {
     const { output } = runTidytext("this is i.e. fine, I agree", [pronounIRule]);
     expect(output).toBe("this is i.e. fine, I agree");
+  });
+});
+
+describe("cap/sentence-start", () => {
+  it("capitalizes the start of the text and after . ! ?", () => {
+    const { output } = runTidytext("hello world. this is good! really? yes it is.", [sentenceStartRule]);
+    expect(output).toBe("Hello world. This is good! Really? Yes it is.");
+  });
+
+  it("capitalizes the first letter of a new paragraph", () => {
+    const { output } = runTidytext("first paragraph.\n\nsecond paragraph here.", [sentenceStartRule]);
+    expect(output).toBe("First paragraph.\n\nSecond paragraph here.");
+  });
+
+  it("does not capitalize after abbreviations", () => {
+    const { output } = runTidytext("dr. smith brought apples, e.g. fruit, i.e. snacks. mr. jones vs. ms. lee met mrs. kim, et al. wrote.", [sentenceStartRule]);
+    expect(output).toBe("Dr. smith brought apples, e.g. fruit, i.e. snacks. Mr. jones vs. ms. lee met mrs. kim, et al. wrote.");
+  });
+
+  it("does not treat decimal points as sentence endings", () => {
+    const { output } = runTidytext("pi is about 3.14 and e is 2.71. next sentence here.", [sentenceStartRule]);
+    expect(output).toBe("Pi is about 3.14 and e is 2.71. Next sentence here.");
+  });
+
+  it("leaves already-capitalized sentences unchanged", () => {
+    const { output } = runTidytext("Hello. This is fine.", [sentenceStartRule]);
+    expect(output).toBe("Hello. This is fine.");
+  });
+
+  it("has the expected id, mode, and category", () => {
+    expect(sentenceStartRule).toMatchObject({ id: "cap/sentence-start", mode: "safe", category: "capitalization" });
+  });
+});
+
+describe("cap/brand-dictionary", () => {
+  it("fixes brand and technology casing", () => {
+    const { output } = runTidytext("i use github, javascript, typescript and latex on macos with my iphone. youtube, linkedin and google docs help daily.", [brandDictionaryRule]);
+    expect(output).toBe("i use GitHub, JavaScript, TypeScript and LaTeX on macOS with my iPhone. YouTube, LinkedIn and Google Docs help daily.");
+  });
+
+  it("leaves correct casing unchanged", () => {
+    const { output } = runTidytext("GitHub and TypeScript on macOS, saved in Google Docs.", [brandDictionaryRule]);
+    expect(output).toBe("GitHub and TypeScript on macOS, saved in Google Docs.");
+  });
+
+  it("does not match inside other words", () => {
+    const { output } = runTidytext("githubs and mygithub stay, googledocs too.", [brandDictionaryRule]);
+    expect(output).toBe("githubs and mygithub stay, googledocs too.");
+  });
+
+  it("has the expected id, mode, and category", () => {
+    expect(brandDictionaryRule).toMatchObject({ id: "cap/brand-dictionary", mode: "safe", category: "capitalization" });
   });
 });
 

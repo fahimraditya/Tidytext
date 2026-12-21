@@ -20,6 +20,7 @@ export interface Diagnostic {
 export interface Rule {
   id: string;
   description: string;
+  category?: string;
   mode: EditMode;
   check(text: string): Edit[];
 }
