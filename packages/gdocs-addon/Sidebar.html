@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      body { font-family: Arial, sans-serif; font-size: 13px; color: #202124; margin: 12px; line-height: 1.5; }
+      h1 { font-size: 16px; margin: 0 0 4px; }
+      .hint { color: #80868b; margin: 0 0 12px; }
+      label { font-weight: bold; display: block; margin-bottom: 4px; }
+      select { width: 100%; padding: 6px; margin-bottom: 12px; }
+      button { padding: 7px 12px; margin: 4px 4px 4px 0; border: 1px solid #dadce0; border-radius: 4px; background: #fff; cursor: pointer; }
+      button.primary { background: #1a73e8; border-color: #1a73e8; color: #fff; font-weight: bold; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      #status { margin: 8px 0; }
+      #status.error { color: #b3261e; }
+      #status.ok { color: #137333; }
+      h2 { font-size: 13px; margin: 16px 0 6px; }
+      ul { margin: 0; padding-left: 18px; }
+      li { margin: 3px 0; }
+      .old { color: #b3261e; }
+      .new { color: #137333; }
+      #cleanText { width: 100%; min-height: 90px; padding: 6px; box-sizing: border-box; }
+      .section { display: none; }
+    </style>
+  </head>
+  <body>
+    <h1>Tidytext</h1>
+    <p class="hint">Select text in your document, then preview the fixes.</p>
+
+    <label for="preset">Preset</label>
+    <select id="preset">
+      <option value="default" selected>Default</option>
+      <option value="academic">Academic</option>
+      <option value="id-eyd">ID-EYD</option>
+    </select>
+
+    <button id="preview" class="primary">Preview Changes</button>
+    <div id="status"></div>
+
+    <div class="section" id="changesSection">
+      <h2 id="changesTitle">What Changed</h2>
+      <ul id="changesList"></ul>
+    </div>
+
+    <div class="section" id="suggestionsSection">
+      <h2>Suggestions (Need Your Review)</h2>
+      <ul id="suggestionsList"></ul>
+    </div>
+
+    <div class="section" id="cleanSection">
+      <h2>Clean Text</h2>
+      <textarea id="cleanText" readonly></textarea>
+      <button id="apply" class="primary">Apply Fixes</button>
+      <button id="copy">Copy Clean Text</button>
+    </div>
+
+    <script>
+      var lastResult = null;
+
+      function setStatus(message, isError) {
+        var el = document.getElementById('status');
+        el.textContent = message || '';
+        el.className = message ? (isError ? 'error' : 'ok') : '';
+      }
+
+      function addItem(list, source, edit, kind) {
+        var item = document.createElement('li');
+        var quoted = source.substring(edit.start, edit.end);
+        if (edit.start === edit.end) {
+          var before = source.substring(0, edit.start);
+          var match = /[\p{L}]+$/u.exec(before);
+          quoted = match ? match[0] : '';
+        }
+        var label = document.createElement('span');
+        label.textContent = '"' + quoted.replace(/\s+/g, ' ') + '"';
+        label.className = kind === 'applied' ? 'old' : '';
+        item.appendChild(label);
+
+        if (edit.replacement && edit.replacement !== quoted) {
+          var arrow = document.createElement('span');
+          arrow.textContent = ' \u2192 ';
+          item.appendChild(arrow);
+          var replacement = document.createElement('span');
+          var text = edit.start === edit.end ? quoted + edit.replacement : edit.replacement;
+          replacement.textContent = '"' + text.replace(/\s+/g, ' ') + '"';
+          replacement.className = 'new';
+          item.appendChild(replacement);
+        }
+
+        var reason = document.createElement('span');
+        reason.textContent = ' \u2014 ' + edit.ruleId;
+        item.appendChild(reason);
+        list.appendChild(item);
+      }
+
+      function render(result) {
+        lastResult = result;
+        if (result.error) {
+          setStatus(result.error, true);
+          return;
+        }
+        setStatus('');
+
+        var changesList = document.getElementById('changesList');
+        changesList.innerHTML = '';
+        document.getElementById('changesTitle').textContent =
+          'What Changed (' + result.appliedEdits.length + ')';
+        result.appliedEdits.forEach(function (edit) { addItem(changesList, result.original, edit, 'applied'); });
+        document.getElementById('changesSection').style.display = result.appliedEdits.length ? 'block' : 'none';
+
+        var suggestionsList = document.getElementById('suggestionsList');
+        suggestionsList.innerHTML = '';
+        result.suggestions.forEach(function (edit) { addItem(suggestionsList, result.original, edit, 'suggested'); });
+        document.getElementById('suggestionsSection').style.display = result.suggestions.length ? 'block' : 'none';
+
+        document.getElementById('cleanText').value = result.output;
+        document.getElementById('cleanSection').style.display = 'block';
+      }
+
+      function selectedPreset() {
+        return document.getElementById('preset').value;
+      }
+
+      document.getElementById('preview').addEventListener('click', function () {
+        setStatus('Checking your selection\u2026');
+        google.script.run
+          .withSuccessHandler(render)
+          .withFailureHandler(function (err) { setStatus(String(err), true); })
+          .analyzeSelection(selectedPreset());
+      });
+
+      document.getElementById('apply').addEventListener('click', function () {
+        setStatus('Applying fixes\u2026');
+        google.script.run
+          .withSuccessHandler(function (result) {
+            if (result.error) { setStatus(result.error, true); return; }
+            setStatus('Applied ' + result.applied + ' fix(es) to your selection.', false);
+            document.getElementById('cleanText').value = result.output;
+          })
+          .withFailureHandler(function (err) { setStatus(String(err), true); })
+          .applyEdits(selectedPreset());
+      });
+
+      document.getElementById('copy').addEventListener('click', function () {
+        var text = document.getElementById('cleanText').value;
+        function done() { setStatus('Copied!', false); }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+        } else {
+          fallbackCopy(text);
+          done();
+        }
+      });
+
+      function fallbackCopy(text) {
+        var box = document.getElementById('cleanText');
+        box.value = text;
+        box.select();
+        document.execCommand('copy');
+      }
+    </script>
+  </body>
+</html>
