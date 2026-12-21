@@ -27,6 +27,12 @@
           <div id="highlighted" class="result" aria-label="Highlighted changes"></div>
           <textarea id="output" readonly placeholder="Your tidied text will appear here."></textarea>
           <div class="row">
+            <label for="preset" class="preset-label">Preset</label>
+            <select id="preset">
+              <option value="default" selected>Default</option>
+              <option value="academic">Academic (IB / Essay)</option>
+              <option value="id-eyd">Bahasa Indonesia (EYD)</option>
+            </select>
             <button id="tidy" type="button" class="primary">Tidy Up</button>
             <button id="copy" type="button">Copy Result</button>
             <span id="feedback" role="status"></span>
@@ -37,6 +43,11 @@
       <section id="changes" class="changes" hidden>
         <h2 id="changes-title">What Changed</h2>
         <ul id="changes-list"></ul>
+      </section>
+
+      <section id="suggestions" class="changes" hidden>
+        <h2>Suggestions (Need Your Review)</h2>
+        <ul id="suggestions-list"></ul>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

@@ -1,15 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   brandDictionaryRule,
+  colloquialFormalRule,
   dashNormalizeRule,
   doubleSpaceRule,
   duplicateWordRule,
   ellipsisRule,
+  getPresetRules,
+  idPrepositionDiKeRule,
+  missingCommaIntroRule,
+  presets,
   pronounIRule,
   runTidytext,
   sentenceStartRule,
   spaceAfterPunctRule,
   spaceBeforePunctRule,
+  unpairedDelimiterRule,
 } from "../src/index.js";
 
 describe("double-space", () => {
@@ -173,6 +179,131 @@ describe("word/duplicate-word", () => {
 
   it("has the expected id, mode, and category", () => {
     expect(duplicateWordRule).toMatchObject({ id: "word/duplicate-word", mode: "safe", category: "wording" });
+  });
+});
+
+describe("punct/unpaired-delimiter", () => {
+  it("suggests nothing for balanced delimiters", () => {
+    const { output, suggestions } = runTidytext("a (good [text] {fine}) pair", [unpairedDelimiterRule]);
+    expect(output).toBe("a (good [text] {fine}) pair");
+    expect(suggestions).toHaveLength(0);
+  });
+
+  it("points at an unclosed opening delimiter without changing the text", () => {
+    const text = "an (open one";
+    const { output, suggestions, diagnostics } = runTidytext(text, [unpairedDelimiterRule]);
+    expect(output).toBe(text);
+    expect(suggestions).toHaveLength(1);
+    expect(text[suggestions[0]!.start]).toBe("(");
+    expect(diagnostics[0]).toMatchObject({ ruleId: "punct/unpaired-delimiter", mode: "suggest", start: 3, end: 4 });
+  });
+
+  it("points at a stray closing delimiter", () => {
+    const text = "oops ) here";
+    const { suggestions } = runTidytext(text, [unpairedDelimiterRule]);
+    expect(suggestions).toHaveLength(1);
+    expect(text[suggestions[0]!.start]).toBe(")");
+  });
+
+  it("has the expected id, mode, and category", () => {
+    expect(unpairedDelimiterRule).toMatchObject({ id: "punct/unpaired-delimiter", mode: "suggest", category: "typography" });
+  });
+});
+
+describe("word/colloquial-formal", () => {
+  it("suggests formal alternatives without changing the text", () => {
+    const text = "we gonna get stuff and wanna go, it was really very kinda a lot of fun for kids";
+    const { output, suggestions } = runTidytext(text, [colloquialFormalRule]);
+    expect(output).toBe(text);
+    expect(suggestions.map((e) => text.slice(e.start, e.end).toLowerCase())).toEqual([
+      "gonna", "stuff", "wanna", "really", "very", "kinda", "a lot of", "kids",
+    ]);
+    expect(suggestions[0]).toMatchObject({ replacement: "going to", mode: "suggest" });
+  });
+
+  it("suggests nothing for formal wording", () => {
+    const { suggestions } = runTidytext("we obtained numerous materials; the children arrived.", [colloquialFormalRule]);
+    expect(suggestions).toHaveLength(0);
+  });
+
+  it("has the expected id, mode, and category", () => {
+    expect(colloquialFormalRule).toMatchObject({ id: "word/colloquial-formal", mode: "suggest", category: "wording" });
+  });
+});
+
+describe("punct/missing-comma-intro", () => {
+  it("suggests a comma after a sentence-initial transition without one", () => {
+    const text = "However we tried. Therefore, we stopped. Moreover the team left.";
+    const { output, suggestions } = runTidytext(text, [missingCommaIntroRule]);
+    expect(output).toBe(text);
+    expect(suggestions).toHaveLength(2);
+    expect(suggestions.every((e) => e.replacement === "," && e.start === e.end)).toBe(true);
+  });
+
+  it("suggests nothing when the comma is present or the word is mid-sentence", () => {
+    const { suggestions } = runTidytext("However, we tried, and we therefore stopped.", [missingCommaIntroRule]);
+    expect(suggestions).toHaveLength(0);
+  });
+
+  it("has the expected id, mode, and category", () => {
+    expect(missingCommaIntroRule).toMatchObject({ id: "punct/missing-comma-intro", mode: "suggest", category: "typography" });
+  });
+});
+
+describe("id/preposition-di-ke", () => {
+  it("spaces out joined place prepositions", () => {
+    const { output } = runTidytext(
+      "kami disini dan disana, dimana didalam kotak kedalam ruangan, diatas meja dibawah kursi, kesini kesana",
+      [idPrepositionDiKeRule],
+    );
+    expect(output).toBe(
+      "kami di sini dan di sana, di mana di dalam kotak ke dalam ruangan, di atas meja di bawah kursi, ke sini ke sana",
+    );
+  });
+
+  it("keeps the capital when a joined form starts a sentence", () => {
+    const { output } = runTidytext("Disini kami mulai.", [idPrepositionDiKeRule]);
+    expect(output).toBe("Di sini kami mulai.");
+  });
+
+  it("leaves already-spaced forms and longer words unchanged", () => {
+    const input = "kami di sini, di mana, ke dalam. disinilah tempatnya";
+    const { output } = runTidytext(input, [idPrepositionDiKeRule]);
+    expect(output).toBe(input);
+  });
+
+  it("has the expected id, mode, and category", () => {
+    expect(idPrepositionDiKeRule).toMatchObject({ id: "id/preposition-di-ke", mode: "safe", category: "id-eyd" });
+  });
+});
+
+describe("presets", () => {
+  const ids = (name: keyof typeof presets) => presets[name].map((rule) => rule.id);
+
+  it("default contains the safe English rules plus the two punctuation suggestions", () => {
+    expect(ids("default")).toContain("pronoun-i");
+    expect(ids("default")).toContain("punct/unpaired-delimiter");
+    expect(ids("default")).toContain("punct/missing-comma-intro");
+    expect(ids("default")).not.toContain("word/colloquial-formal");
+    expect(ids("default")).not.toContain("id/preposition-di-ke");
+  });
+
+  it("academic adds colloquial-formal on top of default", () => {
+    expect(ids("academic")).toEqual([...ids("default"), "word/colloquial-formal"]);
+    const { suggestions } = runTidytext("we got stuff", getPresetRules("academic"));
+    expect(suggestions.some((e) => e.ruleId === "word/colloquial-formal")).toBe(true);
+    const def = runTidytext("we got stuff", getPresetRules("default"));
+    expect(def.suggestions.some((e) => e.ruleId === "word/colloquial-formal")).toBe(false);
+  });
+
+  it("id-eyd excludes pronoun-i and colloquial-formal, and applies di/ke spacing", () => {
+    expect(ids("id-eyd")).not.toContain("pronoun-i");
+    expect(ids("id-eyd")).not.toContain("word/colloquial-formal");
+    expect(ids("id-eyd")).toContain("id/preposition-di-ke");
+    const { output } = runTidytext("kami disini, i pergi kesana", getPresetRules("id-eyd"));
+    expect(output).toContain("di sini");
+    expect(output).toContain("ke sana");
+    expect(output).toContain(" i ");
   });
 });
 

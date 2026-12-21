@@ -1,30 +1,5 @@
-import {
-  brandDictionaryRule,
-  dashNormalizeRule,
-  doubleSpaceRule,
-  duplicateWordRule,
-  ellipsisRule,
-  pronounIRule,
-  runTidytext,
-  sentenceStartRule,
-  spaceAfterPunctRule,
-  spaceBeforePunctRule,
-  type Edit,
-  type FixResult,
-} from "@tidytext/core";
+import { presets, runTidytext, type Edit, type FixResult, type PresetName } from "@tidytext/core";
 import "./style.css";
-
-const RULES = [
-  doubleSpaceRule,
-  spaceBeforePunctRule,
-  spaceAfterPunctRule,
-  ellipsisRule,
-  dashNormalizeRule,
-  duplicateWordRule,
-  pronounIRule,
-  sentenceStartRule,
-  brandDictionaryRule,
-];
 
 const LABELS: Record<string, string> = {
   "double-space": "Cleaned up double spaces",
@@ -36,10 +11,19 @@ const LABELS: Record<string, string> = {
   "typo/ellipsis": "Tidied three dots into an ellipsis",
   "typo/dash-normalize": "Fixed a dash",
   "word/duplicate-word": "Removed a repeated word",
+  "punct/unpaired-delimiter": "This bracket has no matching partner — please check it",
+  "word/colloquial-formal": "A more formal word may fit better here",
+  "punct/missing-comma-intro": "This opening word usually needs a comma after it",
 };
 
-const SAMPLE =
-  "i'm using github and google docs for my essay .  this draft has  messy spacing and small mistakes everywhere . the next sentence starts with a small letter too .";
+const SAMPLES: Record<PresetName, string> = {
+  default:
+    "i'm using github and google docs... wait -- the the report from 2020-2025 is finally ready . this good--actually covers it . however we should check once more .",
+  academic:
+    "the team got a lot of stuff done... and it was really very good--actually, kinda great . however the the results from 2020-2025 still need checking .",
+  "id-eyd":
+    "kami disini membahas hasil penelitian 2020-2025... dan yang yang paling penting -- data yang akurat harus diperiksa, didalam laporan itu kesana kemari dengan jelas .",
+};
 
 const input = document.querySelector<HTMLTextAreaElement>("#input")!;
 const output = document.querySelector<HTMLTextAreaElement>("#output")!;
@@ -48,8 +32,12 @@ const feedback = document.querySelector<HTMLSpanElement>("#feedback")!;
 const changesSection = document.querySelector<HTMLElement>("#changes")!;
 const changesTitle = document.querySelector<HTMLHeadingElement>("#changes-title")!;
 const changesList = document.querySelector<HTMLUListElement>("#changes-list")!;
+const suggestionsSection = document.querySelector<HTMLElement>("#suggestions")!;
+const suggestionsList = document.querySelector<HTMLUListElement>("#suggestions-list")!;
+const presetSelect = document.querySelector<HTMLSelectElement>("#preset")!;
 
 let lastResult: FixResult | null = null;
+let currentPreset: PresetName = "default";
 
 function appendText(parent: HTMLElement, text: string): void {
   if (text) parent.appendChild(document.createTextNode(text));
@@ -127,18 +115,48 @@ function renderChanges(source: string, result: FixResult): void {
   }
 }
 
+function renderSuggestions(source: string, result: FixResult): void {
+  suggestionsList.replaceChildren();
+  suggestionsSection.hidden = result.suggestions.length === 0;
+
+  for (const edit of result.suggestions) {
+    const item = document.createElement("li");
+    let quoted = source.slice(edit.start, edit.end).replace(/\s+/g, " ");
+    let suggestedText = edit.replacement.replace(/\s+/g, " ");
+
+    if (edit.start === edit.end) {
+      // Insertion suggestion (e.g. a comma): quote the word just before it.
+      const word = /[\p{L}]+$/u.exec(source.slice(0, edit.start))?.[0] ?? "";
+      quoted = word;
+      suggestedText = word + edit.replacement;
+    }
+
+    const reason = LABELS[edit.ruleId] ?? "Please review this spot";
+    let text = `"${quoted}" — ${reason}`;
+    if (suggestedText && suggestedText !== quoted) text += ` → "${suggestedText}"`;
+    item.textContent = text;
+    suggestionsList.appendChild(item);
+  }
+}
+
 function tidy(): FixResult {
   const text = input.value;
-  lastResult = runTidytext(text, RULES);
+  lastResult = runTidytext(text, presets[currentPreset]);
   output.value = lastResult.output;
   renderHighlighted(text, lastResult);
   renderChanges(text, lastResult);
+  renderSuggestions(text, lastResult);
   return lastResult;
 }
 
 document.querySelector("#sample")!.addEventListener("click", () => {
-  input.value = SAMPLE;
+  input.value = SAMPLES[currentPreset];
   input.focus();
+});
+
+presetSelect.addEventListener("change", () => {
+  currentPreset = presetSelect.value as PresetName;
+  if (input.value && lastResult) tidy();
 });
 
 document.querySelector("#clear")!.addEventListener("click", () => {
@@ -147,6 +165,8 @@ document.querySelector("#clear")!.addEventListener("click", () => {
   highlighted.replaceChildren();
   changesList.replaceChildren();
   changesSection.hidden = true;
+  suggestionsList.replaceChildren();
+  suggestionsSection.hidden = true;
   feedback.textContent = "";
   lastResult = null;
   input.focus();

@@ -29,5 +29,7 @@ export interface FixResult {
   output: string;
   applied: Edit[];
   suggested: Edit[];
+  /** Alias of `suggested`, for readability at call sites. */
+  suggestions: Edit[];
   diagnostics: Diagnostic[];
 }

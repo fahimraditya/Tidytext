@@ -9,3 +9,8 @@ export * from "./rules/space-after-punct.js";
 export * from "./rules/ellipsis.js";
 export * from "./rules/dash-normalize.js";
 export * from "./rules/duplicate-word.js";
+export * from "./rules/unpaired-delimiter.js";
+export * from "./rules/colloquial-formal.js";
+export * from "./rules/missing-comma-intro.js";
+export * from "./rules/id-preposition-di-ke.js";
+export * from "./presets.js";

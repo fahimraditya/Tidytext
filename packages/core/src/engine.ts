@@ -21,7 +21,9 @@ export function runTidytext(text: string, rules: readonly Rule[]): FixResult {
   for (const rule of rules) {
     for (const edit of rule.check(text)) {
       if (edit.start < 0 || edit.end > text.length || edit.start > edit.end) continue;
-      if (text.slice(edit.start, edit.end) === edit.replacement) continue;
+      // No-op edits are dropped for safe rules; a suggest edit may repeat the
+      // original text to point at a position (e.g. an unpaired delimiter).
+      if (rule.mode === "safe" && text.slice(edit.start, edit.end) === edit.replacement) continue;
 
       const normalized: Edit = { ...edit, ruleId: rule.id, mode: rule.mode };
       (rule.mode === "safe" ? safe : suggested).push(normalized);
@@ -46,5 +48,5 @@ export function runTidytext(text: string, rules: readonly Rule[]): FixResult {
     replacement: edit.replacement,
   }));
 
-  return { output, applied, suggested: suggestedAccepted, diagnostics };
+  return { output, applied, suggested: suggestedAccepted, suggestions: suggestedAccepted, diagnostics };
 }
