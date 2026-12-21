@@ -197,6 +197,19 @@ importers:
 
   packages/core: {}
 
+  packages/playground:
+    dependencies:
+      '@tidytext/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vite:
+        specifier: ^8.0.0
+        version: 8.4.4(esbuild@0.28.2)
+
 packages:
 
   '@esbuild/aix-ppc64@0.28.2':

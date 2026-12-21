@@ -1,0 +1,148 @@
+import {
+  brandDictionaryRule,
+  doubleSpaceRule,
+  pronounIRule,
+  runTidytext,
+  sentenceStartRule,
+  spaceBeforePunctRule,
+  type Edit,
+  type FixResult,
+} from "@tidytext/core";
+import "./style.css";
+
+const RULES = [doubleSpaceRule, spaceBeforePunctRule, pronounIRule, sentenceStartRule, brandDictionaryRule];
+
+const LABELS: Record<string, string> = {
+  "double-space": "Cleaned up double spaces",
+  "space-before-punct": "Removed the extra space before punctuation",
+  "pronoun-i": 'Capitalized "i"',
+  "cap/sentence-start": "Capitalized the start of a sentence",
+  "cap/brand-dictionary": "Fixed a brand name",
+};
+
+const SAMPLE =
+  "i'm using github and google docs for my essay .  this draft has  messy spacing and small mistakes everywhere . the next sentence starts with a small letter too .";
+
+const input = document.querySelector<HTMLTextAreaElement>("#input")!;
+const output = document.querySelector<HTMLTextAreaElement>("#output")!;
+const highlighted = document.querySelector<HTMLDivElement>("#highlighted")!;
+const feedback = document.querySelector<HTMLSpanElement>("#feedback")!;
+const changesSection = document.querySelector<HTMLElement>("#changes")!;
+const changesTitle = document.querySelector<HTMLHeadingElement>("#changes-title")!;
+const changesList = document.querySelector<HTMLUListElement>("#changes-list")!;
+
+let lastResult: FixResult | null = null;
+
+function appendText(parent: HTMLElement, text: string): void {
+  if (text) parent.appendChild(document.createTextNode(text));
+}
+
+// Show an edit as removed (red) / added (green), skipping the shared prefix/suffix.
+function appendEdit(parent: HTMLElement, source: string, edit: Edit): void {
+  const oldText = source.slice(edit.start, edit.end);
+  const newText = edit.replacement;
+
+  let prefix = 0;
+  while (prefix < oldText.length && prefix < newText.length && oldText[prefix] === newText[prefix]) prefix += 1;
+
+  let suffix = 0;
+  while (
+    suffix < oldText.length - prefix &&
+    suffix < newText.length - prefix &&
+    oldText[oldText.length - 1 - suffix] === newText[newText.length - 1 - suffix]
+  ) suffix += 1;
+
+  appendText(parent, oldText.slice(0, prefix));
+
+  const removed = oldText.slice(prefix, oldText.length - suffix);
+  if (removed) {
+    const del = document.createElement("del");
+    del.textContent = removed;
+    parent.appendChild(del);
+  }
+
+  const added = newText.slice(prefix, newText.length - suffix);
+  if (added) {
+    const ins = document.createElement("ins");
+    ins.textContent = added;
+    parent.appendChild(ins);
+  }
+
+  appendText(parent, oldText.slice(oldText.length - suffix));
+}
+
+function renderHighlighted(source: string, result: FixResult): void {
+  highlighted.replaceChildren();
+  let cursor = 0;
+  for (const edit of result.applied) {
+    appendText(highlighted, source.slice(cursor, edit.start));
+    appendEdit(highlighted, source, edit);
+    cursor = edit.end;
+  }
+  appendText(highlighted, source.slice(cursor));
+}
+
+function renderChanges(source: string, result: FixResult): void {
+  changesList.replaceChildren();
+  const count = result.applied.length;
+  changesSection.hidden = count === 0;
+  changesTitle.textContent = `What Changed (${count} change${count === 1 ? "" : "s"})`;
+
+  for (const edit of result.applied) {
+    const item = document.createElement("li");
+    const label = LABELS[edit.ruleId] ?? "Fixed";
+    item.appendChild(document.createTextNode(`${label}: `));
+
+    const oldText = source.slice(edit.start, edit.end).replace(/\s+/g, " ");
+    const del = document.createElement("span");
+    del.className = "detail";
+    del.textContent = `"${oldText}"`;
+    item.appendChild(del);
+    item.appendChild(document.createTextNode(" → "));
+
+    const ins = document.createElement("span");
+    ins.className = "detail-new";
+    ins.textContent = `"${edit.replacement.replace(/\s+/g, " ")}"`;
+    item.appendChild(ins);
+
+    changesList.appendChild(item);
+  }
+}
+
+function tidy(): FixResult {
+  const text = input.value;
+  lastResult = runTidytext(text, RULES);
+  output.value = lastResult.output;
+  renderHighlighted(text, lastResult);
+  renderChanges(text, lastResult);
+  return lastResult;
+}
+
+document.querySelector("#sample")!.addEventListener("click", () => {
+  input.value = SAMPLE;
+  input.focus();
+});
+
+document.querySelector("#clear")!.addEventListener("click", () => {
+  input.value = "";
+  output.value = "";
+  highlighted.replaceChildren();
+  changesList.replaceChildren();
+  changesSection.hidden = true;
+  feedback.textContent = "";
+  lastResult = null;
+  input.focus();
+});
+
+document.querySelector("#tidy")!.addEventListener("click", tidy);
+
+document.querySelector("#copy")!.addEventListener("click", async () => {
+  const text = lastResult && output.value ? output.value : tidy().output;
+  try {
+    await navigator.clipboard.writeText(text);
+    feedback.textContent = "Copied!";
+  } catch {
+    feedback.textContent = "Copy didn't work — please select the result text.";
+  }
+  setTimeout(() => (feedback.textContent = ""), 2000);
+});

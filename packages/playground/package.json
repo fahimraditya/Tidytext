@@ -1,0 +1,17 @@
+{
+  "name": "@tidytext/playground",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "pnpm --filter @tidytext/core build && tsc --noEmit -p tsconfig.json && vite build"
+  },
+  "dependencies": {
+    "@tidytext/core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vite": "^8.0.0"
+  }
+}
