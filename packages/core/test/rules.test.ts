@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { brandDictionaryRule, doubleSpaceRule, pronounIRule, runTidytext, sentenceStartRule, spaceBeforePunctRule } from "../src/index.js";
+import {
+  brandDictionaryRule,
+  dashNormalizeRule,
+  doubleSpaceRule,
+  duplicateWordRule,
+  ellipsisRule,
+  pronounIRule,
+  runTidytext,
+  sentenceStartRule,
+  spaceAfterPunctRule,
+  spaceBeforePunctRule,
+} from "../src/index.js";
 
 describe("double-space", () => {
   it("collapses multiple spaces into one", () => {
@@ -86,6 +97,82 @@ describe("cap/brand-dictionary", () => {
 
   it("has the expected id, mode, and category", () => {
     expect(brandDictionaryRule).toMatchObject({ id: "cap/brand-dictionary", mode: "safe", category: "capitalization" });
+  });
+});
+
+describe("typo/space-after-punct", () => {
+  it("adds a space after punctuation directly followed by a letter", () => {
+    const { output } = runTidytext("hello,world;yes:ok!great?fine. done", [spaceAfterPunctRule]);
+    expect(output).toBe("hello, world; yes: ok! great? fine. done");
+  });
+
+  it("leaves decimals, times, abbreviations, URLs, and emails unchanged", () => {
+    const input = "pi is 3.14 at 10:30, e.g.apples and i.e.fruit vs.oranges on github.com, write to nama@email.com";
+    const { output } = runTidytext(input, [spaceAfterPunctRule]);
+    expect(output).toBe(input);
+  });
+
+  it("has the expected id, mode, and category", () => {
+    expect(spaceAfterPunctRule).toMatchObject({ id: "typo/space-after-punct", mode: "safe", category: "typography" });
+  });
+});
+
+describe("typo/ellipsis", () => {
+  it("turns three dots into a single ellipsis character", () => {
+    const { output } = runTidytext("wait... really...", [ellipsisRule]);
+    expect(output).toBe("wait… really…");
+  });
+
+  it("leaves two dots and decimals unchanged", () => {
+    const { output } = runTidytext("two dots.. and pi 3.14 stay", [ellipsisRule]);
+    expect(output).toBe("two dots.. and pi 3.14 stay");
+  });
+
+  it("has the expected id, mode, and category", () => {
+    expect(ellipsisRule).toMatchObject({ id: "typo/ellipsis", mode: "safe", category: "typography" });
+  });
+});
+
+describe("typo/dash-normalize", () => {
+  it("turns double hyphens into an em dash, with or without surrounding spaces", () => {
+    const { output } = runTidytext("good--actually great -- indeed", [dashNormalizeRule]);
+    expect(output).toBe("good—actually great—indeed");
+  });
+
+  it("turns a hyphen in a number range into an en dash", () => {
+    const { output } = runTidytext("from 2020-2025 and pages 3-5", [dashNormalizeRule]);
+    expect(output).toBe("from 2020–2025 and pages 3–5");
+  });
+
+  it("leaves ordinary hyphens, flags, and negatives unchanged", () => {
+    const { output } = runTidytext("a well-known fact, run --flag at -5 degrees", [dashNormalizeRule]);
+    expect(output).toBe("a well-known fact, run --flag at -5 degrees");
+  });
+
+  it("has the expected id, mode, and category", () => {
+    expect(dashNormalizeRule).toMatchObject({ id: "typo/dash-normalize", mode: "safe", category: "typography" });
+  });
+});
+
+describe("word/duplicate-word", () => {
+  it("removes adjacent duplicate safe words, case-insensitively", () => {
+    const { output } = runTidytext("the The cat and and dog, yang yang benar dan dan tepat", [duplicateWordRule]);
+    expect(output).toBe("the cat and dog, yang benar dan tepat");
+  });
+
+  it("removes a word repeated three times down to one", () => {
+    const { output } = runTidytext("in in in the house", [duplicateWordRule]);
+    expect(output).toBe("in the house");
+  });
+
+  it("keeps had had, that that, non-adjacent repeats, and punctuated repeats", () => {
+    const input = "she had had it, that that cat, the big the dog, the, the end";
+    const { output } = runTidytext(input, [duplicateWordRule]);
+    expect(output).toBe(input);
+  });
+
+  it("has the expected id, mode, and category", () => {
+    expect(duplicateWordRule).toMatchObject({ id: "word/duplicate-word", mode: "safe", category: "wording" });
   });
 });
 

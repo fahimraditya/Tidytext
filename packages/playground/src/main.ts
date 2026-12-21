@@ -1,16 +1,30 @@
 import {
   brandDictionaryRule,
+  dashNormalizeRule,
   doubleSpaceRule,
+  duplicateWordRule,
+  ellipsisRule,
   pronounIRule,
   runTidytext,
   sentenceStartRule,
+  spaceAfterPunctRule,
   spaceBeforePunctRule,
   type Edit,
   type FixResult,
 } from "@tidytext/core";
 import "./style.css";
 
-const RULES = [doubleSpaceRule, spaceBeforePunctRule, pronounIRule, sentenceStartRule, brandDictionaryRule];
+const RULES = [
+  doubleSpaceRule,
+  spaceBeforePunctRule,
+  spaceAfterPunctRule,
+  ellipsisRule,
+  dashNormalizeRule,
+  duplicateWordRule,
+  pronounIRule,
+  sentenceStartRule,
+  brandDictionaryRule,
+];
 
 const LABELS: Record<string, string> = {
   "double-space": "Cleaned up double spaces",
@@ -18,6 +32,10 @@ const LABELS: Record<string, string> = {
   "pronoun-i": 'Capitalized "i"',
   "cap/sentence-start": "Capitalized the start of a sentence",
   "cap/brand-dictionary": "Fixed a brand name",
+  "typo/space-after-punct": "Added a missing space after punctuation",
+  "typo/ellipsis": "Tidied three dots into an ellipsis",
+  "typo/dash-normalize": "Fixed a dash",
+  "word/duplicate-word": "Removed a repeated word",
 };
 
 const SAMPLE =

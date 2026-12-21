@@ -5,3 +5,7 @@ export * from "./rules/space-before-punct.js";
 export * from "./rules/pronoun-i.js";
 export * from "./rules/sentence-start.js";
 export * from "./rules/brand-dictionary.js";
+export * from "./rules/space-after-punct.js";
+export * from "./rules/ellipsis.js";
+export * from "./rules/dash-normalize.js";
+export * from "./rules/duplicate-word.js";
